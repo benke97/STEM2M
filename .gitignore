@@ -53,3 +53,4 @@ mar/data/exp/*.npz
 # Script outputs
 /inference_out/
 /predict_out/
+/aux_runs/

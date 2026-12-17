@@ -56,7 +56,8 @@ def load_com_model(cfg, device):
 def load_size_model(cfg, device):
     path = resolve(cfg.model.size_estimator_weights_path)
     model = ResNet18SizeEstimator(input_nc=1, output_nc=1)
-    model.load_state_dict(torch.load(path, map_location="cpu", weights_only=False))
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+    model.load_state_dict(checkpoint.get("model_state_dict", checkpoint))
     log.info(f"Loaded size estimator from {path}")
     return model.to(device).eval()
 

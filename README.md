@@ -24,6 +24,7 @@ Two more networks supply the inputs that are not known for an experimental image
 .
 ├── main.py                      # Hydra entry point (train | test | train_refinement | test_refinement)
 ├── predict.py                   # image -> 3D structure, no ground truth or dataset needed
+├── train_auxiliary.py           # train the projection model, CoM estimator and size estimator
 ├── inference.py                 # coarse diffusion samples vs. ground truth, sampler experiments
 ├── config/config.yaml           # Hydra configuration
 ├── regenerate_sim_data.py       # Script that produced the contiguous HDF5 layout
@@ -217,7 +218,7 @@ accelerate launch main.py main.task=train
 
 ## Auxiliary models
 
-These networks were trained in separate projects. This repository has their definitions and released weights, but not their training code.
+These networks prepare the inputs of the diffusion model or were used to create the dataset.
 
 ### Center-of-mass estimator
 
@@ -247,6 +248,8 @@ print(com, stored, com_to_pixels(com, pixel_size))
 
 [`ResNet18SizeEstimator`](mar/models/resnet_size_estimator.py) predicts the number of Pt atoms divided by 1000. The released weights are for `haadf_gan` and experimental images. They do not work on `haadf_norm`.
 
+The original experimental-image runs used a later training run of the same network, which is not in the HuggingFace repository at the moment. On experimental images the two differ by about 9 % in atom count (median). `python train_auxiliary.py size` uses the settings of that later run.
+
 ### CycleGAN
 
 [`CycleGANGenerator`](mar/models/cyclegan.py) with `G_AB_state_dict` turns clean simulations into experimental-looking images. Applied to `haadf_norm`, it reproduces `haadf_gan`.
@@ -255,18 +258,17 @@ print(com, stored, com_to_pixels(com, pixel_size))
 
 [`MultisliceSurrogate`](mar/models/multislice_surrogate.py) simulates a clean HAADF image from a structure that includes the support atoms. Multiply the output by 10 to match the scale of `haadf_norm`.
 
-### Training settings
+### Training
 
-Read from the released checkpoints, for anyone who wants to retrain:
+[`train_auxiliary.py`](train_auxiliary.py) trains the projection model, the CoM estimator and the size estimator on the released dataset:
 
-| | Projection model | CoM estimator |
-|---|---|---|
-| Input → target | `haadf_gan` → `thickness_pt` × 8 / 5 | `haadf_gan` → mean Pt x/y (5 nm units) |
-| Loss | L1 | L1 |
-| Optimizer | Adam | Adam |
-| Schedule | OneCycleLR, max lr 2e-3, `pct_start` 0.1 | same |
-| Batch size, epochs | 32, 50 (released: epoch 48) | 32, 50 (released: epoch 46) |
-| Data | real + synthetic, seed 42, 5 % validation | same |
+```bash
+python train_auxiliary.py thickness    # projection model
+python train_auxiliary.py com
+python train_auxiliary.py size
+```
+
+The defaults are the original settings: L1 loss, Adam with OneCycleLR (max lr 2e-3), batch size 32, 50 epochs, seed 42, which gives the same train / validation / test split as the original runs. The targets are described at the top of the script. Training code for the CycleGAN and the multislice surrogate is not included.
 
 ## Citation
 
