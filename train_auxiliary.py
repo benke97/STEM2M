@@ -15,8 +15,8 @@ Targets:
     com         mean x/y of the Pt atoms, in normalized coordinates (units of 2.5 nm)
     size        number of Pt atoms / 1000; gradients are clipped to norm 1
 
-With these losses, the released CoM and thickness weights give the validation losses that were
-logged when they were trained (0.0050 and 0.0088).
+With these losses, the released CoM, size and thickness weights give the validation losses that
+were logged when they were trained (0.0050, 0.0071 and 0.0088).
 
 Checkpoints go to aux_runs/<task>_<time>/best_model.pt and can be used in place of the
 released files in weights/.

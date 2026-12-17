@@ -83,7 +83,7 @@ model:
     init_from_pc_model: True
   # Size estimator (ResNet-18): predicts the number of Pt atoms / 1000. Used by predict.py,
   # and as a feature extractor when training.use_size_model=True.
-  size_estimator_weights_path: "weights/ResNet18_Size_estimator_weights.pth"
+  size_estimator_weights_path: "weights/size_estimator_250k_CycleGAN.pt"
   # Center-of-mass estimator (CoMUNet) for experimental / haadf_gan images. Used by predict.py.
   com_estimator_weights_path: "weights/CoM_250k_CycleGAN.pt"
   conditioning:

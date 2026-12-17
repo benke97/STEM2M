@@ -65,7 +65,7 @@ The dataset and the best-performing checkpoint for each model component are host
     ├── best_pc_model.pt                              # diffusion model (PVCNN2)
     ├── refinement_model.pt                           # refinement model (PVCNN2)
     ├── particle_thickness_predictor_250k_CycleGAN.pt # projection model (ModernUNet) — for haadf_gan
-    ├── ResNet18_Size_estimator_weights.pth           # size estimator
+    ├── size_estimator_250k_CycleGAN.pt               # size estimator
     ├── CoM_250k_CycleGAN.pt                          # CoM estimator — for haadf_gan
     ├── CycleGAN_generator_weights.pth                # optional, see "Auxiliary models"
     └── multislice_surrogate.pth                      # optional, see "Auxiliary models"
@@ -248,7 +248,7 @@ print(com, stored, com_to_pixels(com, pixel_size))
 
 [`ResNet18SizeEstimator`](mar/models/resnet_size_estimator.py) predicts the number of Pt atoms divided by 1000. The released weights are for `haadf_gan` and experimental images. They do not work on `haadf_norm`.
 
-The original experimental-image runs used a later training run of the same network, which is not in the HuggingFace repository at the moment. On experimental images the two differ by about 9 % in atom count (median). `python train_auxiliary.py size` uses the settings of that later run.
+The weights are `size_estimator_250k_CycleGAN.pt`, the version used for the experimental images. An earlier version, `ResNet18_Size_estimator_weights.pth`, was released before and gives atom counts that differ by about 9 % (median) on experimental images.
 
 ### CycleGAN
 
