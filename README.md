@@ -16,20 +16,28 @@ The pipeline has five components. Steps 4 and 5 are required to reproduce the pa
 
 Steps 3–5 live in [`mar/models/refinement.py`](mar/models/refinement.py).
 
+Two more networks supply the inputs that are not known for an experimental image: a **size estimator** (number of Pt atoms) and a **center-of-mass (CoM) estimator** (particle position). For the simulated dataset, the atom count comes from the ground truth and the CoM is stored in the file. [`predict.py`](predict.py) runs everything from an image alone. See [Auxiliary models](#auxiliary-models).
+
 ## Repository layout
 
 ```
 .
-├── main.py                      # Hydra entry point (train | test)
+├── main.py                      # Hydra entry point (train | test | train_refinement | test_refinement)
+├── predict.py                   # image -> 3D structure, no ground truth or dataset needed
+├── inference.py                 # coarse diffusion samples vs. ground truth, sampler experiments
 ├── config/config.yaml           # Hydra configuration
 ├── regenerate_sim_data.py       # Script that produced the contiguous HDF5 layout
 ├── requirements.txt
 ├── mar/
 │   ├── data/                    # MorphologyDataset + dataloaders
-│   │   └── exp/                 # 5 sample .npz experimental point clouds
+│   │   ├── exp/                 # 5 example experimental HAADF images (.npz, 128x128)
+│   │   └── exp_info.pkl         # pixel size, particle id, ... of the experimental images
 │   ├── models/
 │   │   ├── modern_unet.py            # U-Net projection model
 │   │   ├── resnet_size_estimator.py  # ResNet18 size estimator
+│   │   ├── com_estimator.py          # U-Net center-of-mass estimator
+│   │   ├── cyclegan.py               # CycleGAN generator (clean -> experimental-looking)
+│   │   ├── multislice_surrogate.py   # 3D U-Net surrogate for multislice simulation
 │   │   ├── train.py                  # diffusion model training loops
 │   │   ├── train_refinement.py       # refinement model training
 │   │   ├── refinement.py             # coarse sampling, refinement, test-time optimization
@@ -56,8 +64,10 @@ The dataset and the best-performing checkpoint for each model component are host
     ├── best_pc_model.pt                              # diffusion model (PVCNN2)
     ├── refinement_model.pt                           # refinement model (PVCNN2)
     ├── particle_thickness_predictor_250k_CycleGAN.pt # projection model (ModernUNet) — for haadf_gan
-    ├── particle_thickness_predictor_250k.pt          # projection model — for haadf_norm
-    └── ResNet18_Size_estimator_weights.pth           # size estimator backbone
+    ├── ResNet18_Size_estimator_weights.pth           # size estimator
+    ├── CoM_250k_CycleGAN.pt                          # CoM estimator — for haadf_gan
+    ├── CycleGAN_generator_weights.pth                # optional, see "Auxiliary models"
+    └── multislice_surrogate.pth                      # optional, see "Auxiliary models"
 ```
 
 `config/config.yaml` ships with paths preset to this layout (relative to the repository root). If your files live elsewhere, override the paths on the command line, e.g.:
@@ -71,7 +81,7 @@ python main.py data.dataset_path=<path/to/morphology_prediction.h5> \
 
  Both `data/` and `weights/` are gitignored. Paths are resolved through `hydra.utils.to_absolute_path` so they keep working under Hydra's `chdir: true`.
 
-**Switching projection model for `haadf_norm` images** — override on the CLI:
+**Switching projection model for `haadf_norm` images** — the default image type and all released weights are for `haadf_gan`. Clean `haadf_norm` images need their own projection model, `particle_thickness_predictor_250k.pt`, which is not in the HuggingFace repository at the moment. With that file, override on the CLI:
 
 ```bash
 python main.py data.image_type=haadf_norm \
@@ -86,9 +96,9 @@ The dataset uses a contiguous-tensor layout for fast random access. Per split (`
 |------|-------|-------|-------|
 | `/<split>/haadf_norm` | `(N, 128, 128)` | float32 | Normalized HAADF images |
 | `/<split>/haadf_gan` | `(N, 128, 128)` | float32 | CycleGAN-translated HAADF |
-| `/<split>/thickness_pt` | `(N, 128, 128)` | float32 | Pt-thickness ground truth |
-| `/<split>/com_clean` | `(N, 2)` | float32 | Center-of-mass (clean image) |
-| `/<split>/com_gan` | `(N, 2)` | float32 | Center-of-mass (GAN image) |
+| `/<split>/thickness_pt` | `(N, 128, 128)` | float32 | Pt-thickness ground truth, in units of 8 nm |
+| `/<split>/com_clean` | `(N, 2)` | float32 | Center of mass (x, y), **predicted** from the clean image |
+| `/<split>/com_gan` | `(N, 2)` | float32 | Center of mass (x, y), **predicted** from the GAN image |
 | `/<split>/pixel_size` | `(N,)` | float32 | nm per pixel |
 | `/<split>/sample_ids` | `(N,)` | UTF-8 string | Source sample IDs |
 | `/<split>/pc_x` `pc_y` `pc_z` `pc_label` | `(M_total,)` | float32 | Flattened point clouds |
@@ -97,6 +107,22 @@ The dataset uses a contiguous-tensor layout for fast random access. Per split (`
 Point cloud `i` in a split is recovered as `pc_x[pc_ptr[i]:pc_ptr[i+1]]` (and similarly for `y`, `z`, `label`). Labels are stored as `Z / 118` (atomic number normalized); `78 / 118` is Pt.
 
 `regenerate_sim_data.py` is the script that converts the original group-per-sample HDF5 into this layout.
+
+### Units
+
+Two normalizations are in use. All coordinates have their x/y origin at the image center, with x along image columns and y along rows.
+
+| Quantity | Normalized by | To nm |
+|----------|---------------|-------|
+| `pc_x`, `pc_y`, `pc_z` in the HDF5 file | 8 nm cell | `× 4` |
+| Point clouds from `MorphologyDataset`, all model inputs and outputs | 5 nm cell (`data.cell_size`) | `× 2.5` |
+| `com_gan`, `com_clean`, CoM estimator output | 5 nm cell | `× 2.5` |
+| `thickness_pt` | 8 nm | `× 8` |
+| Projection model output (thickness) | 5 nm | `× 5` |
+
+The simulation cells are 8 nm because they include the support (O and Ce atoms). The models only predict the Pt particle, which fits in 5 nm, so `MorphologyDataset` keeps the Pt atoms and rescales them by 8 / 5. This spreads the points further apart in normalized space, so the network does not need a higher voxel resolution to separate them.
+
+To get pixel coordinates (column, row): `x_nm / pixel_size + 64`.
 
 ## Installation
 
@@ -118,9 +144,22 @@ pip install -r requirements.txt
 #    The C++/CUDA sources live under mar/models/pvcnn/modules/functional/src/.
 ```
 
+Step 5 needs a C++ compiler that your CUDA version supports. On Windows, run from a Visual Studio "x64 Native Tools" prompt so that `cl` is on the `PATH`. If `nvcc` rejects the compiler version, select an older toolset, e.g. `vcvarsall.bat x64 -vcvars_ver=14.44`. The first import takes a few minutes.
+
 ## Usage
 
 The entry point is `main.py`, driven by Hydra. Override any config field on the command line.
+
+### Predict a structure from an image
+
+```bash
+python predict.py                                   # the 5 bundled experimental images
+python predict.py my_image.npz --pixel-size 0.025   # your own image, nm per pixel
+```
+
+This needs the weights but not the dataset. It estimates the atom count and CoM, then runs the diffusion model, refinement and test-time optimization, and writes an `.xyz`, `.npz` and `.png` per image. Use `--num-atoms` if the size is known.
+
+Images must be 128×128 and look like the bundled ones in `mar/data/exp/`. The dataset covers pixel sizes of about 0.006–0.035 nm; expect worse results outside that range. Predictions can have at most 1024 atoms.
 
 ### Train
 
@@ -176,6 +215,59 @@ accelerate config
 accelerate launch main.py main.task=train
 ```
 
+## Auxiliary models
+
+These networks were trained in separate projects. This repository has their definitions and released weights, but not their training code.
+
+### Center-of-mass estimator
+
+[`CoMUNet`](mar/models/com_estimator.py) is a U-Net whose last layer gives one logit per pixel. The center is the **soft-argmax** of that map: a softmax over all pixels, then the probability-weighted mean of the pixel coordinates. This step has no weights, so it cannot be seen in the checkpoint. Only the mean was supervised, so the map is diffuse and a plain `argmax` gives a wrong center.
+
+```python
+import h5py, torch
+from mar.models.com_estimator import CoMUNet, com_to_pixels
+
+model = CoMUNet()
+checkpoint = torch.load("weights/CoM_250k_CycleGAN.pt", map_location="cpu", weights_only=False)
+model.load_state_dict(checkpoint["model_state_dict"])
+model.eval()
+
+with h5py.File("data/morphology_prediction.h5") as f:
+    image = torch.from_numpy(f["real/haadf_gan"][0])[None, None]
+    stored, pixel_size = f["real/com_gan"][0], f["real/pixel_size"][0]
+
+with torch.no_grad():
+    com = model(image)[0].numpy()          # equals `stored` up to numerical precision
+print(com, stored, com_to_pixels(com, pixel_size))
+```
+
+`com_gan` is the output of this network, not ground truth. The target it approximates is the mean x/y position of the Pt atoms (mean absolute error about 0.005, or 0.012 nm).
+
+### Size estimator
+
+[`ResNet18SizeEstimator`](mar/models/resnet_size_estimator.py) predicts the number of Pt atoms divided by 1000. The released weights are for `haadf_gan` and experimental images. They do not work on `haadf_norm`.
+
+### CycleGAN
+
+[`CycleGANGenerator`](mar/models/cyclegan.py) with `G_AB_state_dict` turns clean simulations into experimental-looking images. Applied to `haadf_norm`, it reproduces `haadf_gan`.
+
+### Multislice surrogate
+
+[`MultisliceSurrogate`](mar/models/multislice_surrogate.py) simulates a clean HAADF image from a structure that includes the support atoms. Multiply the output by 10 to match the scale of `haadf_norm`.
+
+### Training settings
+
+Read from the released checkpoints, for anyone who wants to retrain:
+
+| | Projection model | CoM estimator |
+|---|---|---|
+| Input → target | `haadf_gan` → `thickness_pt` × 8 / 5 | `haadf_gan` → mean Pt x/y (5 nm units) |
+| Loss | L1 | L1 |
+| Optimizer | Adam | Adam |
+| Schedule | OneCycleLR, max lr 2e-3, `pct_start` 0.1 | same |
+| Batch size, epochs | 32, 50 (released: epoch 48) | 32, 50 (released: epoch 46) |
+| Data | real + synthetic, seed 42, 5 % validation | same |
+
 ## Citation
 
 > _TODO: add citation block once a paper / preprint is available._
@@ -183,7 +275,3 @@ accelerate launch main.py main.task=train
 ## License
 
 > _TODO: choose a license (MIT / Apache-2.0 are common for ML research code)._
-
-## Known TODOs
-
-- [ ] Add a quickstart script that runs inference end-to-end on the bundled `mar/data/exp/*.npz` samples without needing the full dataset.

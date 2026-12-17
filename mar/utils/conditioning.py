@@ -165,7 +165,7 @@ def condition_point_cloud_new(point_clouds, pixel_sizes, images, projection_mode
 
     return conditioned_pc
 
-def condition_point_cloud(point_clouds, pixel_sizes, images, projection_model, device, cfg, mask_feature_map=True, return_thickness_map=False):
+def condition_point_cloud(point_clouds, pixel_sizes, images, projection_model, device, cfg, mask_feature_map=False, return_thickness_map=False):
     """
     Args:
         point_clouds: Tensor of shape [B, C_in, N], e.g. C_in=4 for XYZ+existence.
@@ -174,6 +174,8 @@ def condition_point_cloud(point_clouds, pixel_sizes, images, projection_model, d
         projection_model: nn.Module returning (logits, encoder_features_tuple).
         device:        torch.device
         cfg:           Hydra config.
+        mask_feature_map: zero the full-resolution features outside the predicted particle.
+                       Must match training; the released weights were trained with False.
     Returns:
         conditioned_pc: Tensor [B, C_in + sum(C_encoder) + 1 (mask) + 2 (dist_vec) + 1 (raw_thickness), N].
     """ 

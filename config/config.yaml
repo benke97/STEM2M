@@ -81,8 +81,11 @@ model:
     pretrained_path: "weights/refinement_model.pt"
     # train_refinement: start from pc_model.pretrained_path (how the paper model was trained)
     init_from_pc_model: True
-  # Size estimator (ResNet-18 backbone) — used when training.use_size_model=True.
+  # Size estimator (ResNet-18): predicts the number of Pt atoms / 1000. Used by predict.py,
+  # and as a feature extractor when training.use_size_model=True.
   size_estimator_weights_path: "weights/ResNet18_Size_estimator_weights.pth"
+  # Center-of-mass estimator (CoMUNet) for experimental / haadf_gan images. Used by predict.py.
+  com_estimator_weights_path: "weights/CoM_250k_CycleGAN.pt"
   conditioning:
     use_occlusion: false
     feature_type: 'encoder'

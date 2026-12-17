@@ -49,3 +49,7 @@ mar/data/exp/*.npz
 !mar/data/exp/100_5.npz
 !mar/data/exp/1000_35.npz
 !mar/data/exp/10000_314.npz
+
+# Script outputs
+/inference_out/
+/predict_out/
