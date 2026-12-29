@@ -288,4 +288,6 @@ If you use this code or data, please cite:
 
 ## License
 
-> _TODO: choose a license (MIT / Apache-2.0 are common for ML research code)._
+This repository is released under [CC BY 4.0](LICENSE), the same license as the dataset and weights. You may use, share and adapt it, also commercially, as long as you give credit. Citing the paper above is enough.
+
+The point-voxel backbone in `mar/models/pvcnn/` is adapted from [PVCNN](https://github.com/mit-han-lab/pvcnn), [PVD](https://github.com/alexzhou907/PVD) and [PC2](https://github.com/lukemelas/projection-conditioned-point-cloud-diffusion), and stays under their MIT License. See [`mar/models/pvcnn/LICENSE`](mar/models/pvcnn/LICENSE).
