@@ -272,7 +272,19 @@ The defaults are the original settings: L1 loss, Adam with OneCycleLR (max lr 2e
 
 ## Citation
 
-> _TODO: add citation block once a paper / preprint is available._
+If you use this code or data, please cite:
+
+> H. Eliasson, F. Wang, X. Wang, D. Barath, M. Pollefeys, R. Erni. Morphology prediction of small nanoparticles in any orientation from single electron micrographs. *npj Computational Materials* (2026). https://doi.org/10.1038/s41524-026-02114-w
+
+```bibtex
+@article{eliasson2026morphology,
+  title   = {Morphology prediction of small nanoparticles in any orientation from single electron micrographs},
+  author  = {Eliasson, Henrik and Wang, Fangjinhua and Wang, Xi and Barath, Daniel and Pollefeys, Marc and Erni, Rolf},
+  journal = {npj Computational Materials},
+  year    = {2026},
+  doi     = {10.1038/s41524-026-02114-w}
+}
+```
 
 ## License
 
